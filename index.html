@@ -1,0 +1,167 @@
+import React, { useState, useEffect } from 'react'
+import { api } from '../../services/api'
+import LoadingSpinner from '../common/LoadingSpinner'
+import CalendarView from './CalendarView'
+
+const Timeline = () => {
+  const [reviewRequests, setReviewRequests] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [viewMode, setViewMode] = useState('list') // 'list' or 'calendar'
+
+  useEffect(() => {
+    fetchReviewRequests()
+  }, [])
+
+  const fetchReviewRequests = async () => {
+    try {
+      const response = await api.get('/review-requests')
+      setReviewRequests(response.data.data || [])
+    } catch (err) {
+      console.error('Error fetching review requests:', err)
+      setError('Failed to load review requests')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const getStatusColor = (status) => {
+    switch (status) {
+      case 'sent': return 'text-green-600 bg-green-100'
+      case 'delivered': return 'text-green-700 bg-green-200'
+      case 'failed': return 'text-red-600 bg-red-100'
+      case 'pending': return 'text-yellow-600 bg-yellow-100'
+      default: return 'text-gray-600 bg-gray-100'
+    }
+  }
+
+  const formatDate = (dateString) => {
+    const date = new Date(dateString)
+    return date.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    })
+  }
+
+  if (loading) {
+    return (
+      <div className="flex justify-center py-8">
+        <LoadingSpinner size="large" />
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="text-center py-8">
+        <div className="text-red-600 mb-2">{error}</div>
+        <button 
+          onClick={fetchReviewRequests}
+          className="text-blue-600 hover:underline"
+        >
+          Try again
+        </button>
+      </div>
+    )
+  }
+
+  if (reviewRequests.length === 0) {
+    return (
+      <div className="text-center py-8">
+        <div className="text-gray-500 mb-2">No review requests sent yet</div>
+        <p className="text-sm text-gray-400">
+          Review requests will appear here when invoices are marked as paid in Xero
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* View Toggle */}
+      <div className="flex items-center justify-between border-b border-gray-200 pb-4">
+        <div className="flex bg-gray-100 rounded-lg p-1">
+          <button
+            onClick={() => setViewMode('list')}
+            className={`px-3 py-1 text-sm font-medium rounded-md transition-colors ${
+              viewMode === 'list'
+                ? 'bg-white text-gray-900 shadow-sm'
+                : 'text-gray-600 hover:text-gray-900'
+            }`}
+          >
+            📋 List View
+          </button>
+          <button
+            onClick={() => setViewMode('calendar')}
+            className={`px-3 py-1 text-sm font-medium rounded-md transition-colors ${
+              viewMode === 'calendar'
+                ? 'bg-white text-gray-900 shadow-sm'
+                : 'text-gray-600 hover:text-gray-900'
+            }`}
+          >
+            📅 Calendar View
+          </button>
+        </div>
+        
+        <div className="text-sm text-gray-500">
+          {reviewRequests.length} total request{reviewRequests.length !== 1 ? 's' : ''}
+        </div>
+      </div>
+
+      {/* Conditional Rendering */}
+      {viewMode === 'calendar' ? (
+        <CalendarView reviewRequests={reviewRequests} />
+      ) : (
+        /* Your Existing List View - UNCHANGED! */
+        <div className="space-y-4">
+          {reviewRequests.map((request) => (
+            <div key={request._id} className="border border-gray-200 rounded-lg p-4">
+              <div className="flex justify-between items-start mb-2">
+                <div>
+                  <h3 className="font-medium text-gray-900">{request.customerName}</h3>
+                  <p className="text-sm text-gray-600">{request.customerEmail}</p>
+                  {request.customerPhone && (
+                    <p className="text-sm text-gray-600">{request.customerPhone}</p>
+                  )}
+                </div>
+                <div className="text-right">
+                  <div className="text-sm text-gray-500">
+                    {request.sentAt ? formatDate(request.sentAt) : 'Not sent'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center space-x-4 mt-3">
+                {request.customerPhone && (
+                  <div className="flex items-center">
+                    <span className="text-sm text-gray-600 mr-2">SMS:</span>
+                    <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(request.smsStatus)}`}>
+                      {request.smsStatus.charAt(0).toUpperCase() + request.smsStatus.slice(1)}
+                    </span>
+                  </div>
+                )}
+
+                {request.customerEmail && (
+                  <div className="flex items-center">
+                    <span className="text-sm text-gray-600 mr-2">Email:</span>
+                    <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(request.emailStatus)}`}>
+                      {request.emailStatus.charAt(0).toUpperCase() + request.emailStatus.slice(1)}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-2 text-xs text-gray-500">
+                Invoice: {request.xeroInvoiceId}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default Timeline
